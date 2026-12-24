@@ -318,8 +318,26 @@
     ctx.closePath();
   }
 
-  function generateStoryBlob() {
+  function loadSvgImage(svgMarkup, width, height) {
     return new Promise((resolve) => {
+      if (!svgMarkup) return resolve(null);
+      let s = svgMarkup.trim();
+      if (!s.includes('xmlns=')) {
+        s = s.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+      }
+      // Ensure explicit width/height for reliable cross-browser rasterization
+      if (!/\swidth=/.test(s.slice(0, s.indexOf('>')))) {
+        s = s.replace('<svg', `<svg width="${Math.round(width)}" height="${Math.round(height)}"`);
+      }
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s);
+    });
+  }
+
+  function generateStoryBlob() {
+    return new Promise(async (resolve) => {
       const W = 1080;
       const H = 1920;
       const canvas = document.createElement('canvas');
@@ -330,123 +348,267 @@
       // 1) #005A8B winter sky background
       const sky = ctx.createLinearGradient(0, 0, 0, H);
       sky.addColorStop(0, '#005A8B');
-      sky.addColorStop(0.75, '#004A73');
-      sky.addColorStop(1, '#062601');
+      sky.addColorStop(0.72, '#005A8B');
+      sky.addColorStop(1, '#084A73');
       ctx.fillStyle = sky;
       ctx.fillRect(0, 0, W, H);
 
-      // 2) Gentle snowfall
-      for (let i = 0; i < 65; i++) {
+      // 2) Actual Osaka Skyline SVG from GameArt
+      const skylineImg = await loadSvgImage(window.GameArt.getSkylineSvg(), W, H);
+      if (skylineImg) ctx.drawImage(skylineImg, 0, 0, W, H);
+
+      // 3) Subtle snowfall behind & around building
+      for (let i = 0; i < 60; i++) {
         const sx = (i * 197 + 43) % W;
         const sy = (i * 313 + 71) % (H - 180);
-        const sr = 2 + (i % 5);
-        ctx.fillStyle = 'rgba(242, 242, 242, 0.55)';
+        const sr = 2.5 + (i % 5);
+        ctx.fillStyle = 'rgba(242, 242, 242, 0.72)';
         ctx.beginPath();
         ctx.arc(sx, sy, sr, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // 3) Subtle Osaka skyline silhouettes
-      ctx.fillStyle = 'rgba(18, 52, 74, 0.85)';
-      ctx.fillRect(0, 320, 190, 1600);
-      ctx.fillRect(890, 220, 190, 1700);
-      ctx.fillStyle = 'rgba(92, 108, 104, 0.55)';
-      ctx.fillRect(620, 270, 240, 1650);
+      // 4) Exact Grand Green Osaka building coordinates (full detail!)
+      // Inset glass office tower (5F–8F)
+      const towerX = 76;
+      const towerW = 890;
+      const towerTop = 210;
+      const floorH = 198;
+      const towerH = floorH * 4; // 792px (210 → 1002)
 
-      // 4) Stylized Grand Green Osaka building silhouette behind card
-      // Glass office tower (inset)
-      ctx.fillStyle = '#123044';
-      ctx.fillRect(150, 420, 780, 780);
-      ctx.strokeStyle = 'rgba(165, 215, 245, 0.25)';
-      ctx.lineWidth = 3;
-      for (let gx = 220; gx < 910; gx += 78) {
-        ctx.beginPath();
-        ctx.moveTo(gx, 420);
-        ctx.lineTo(gx, 1200);
-        ctx.stroke();
-      }
-      for (let gy = 615; gy < 1200; gy += 195) {
-        ctx.beginPath();
-        ctx.moveTo(150, gy);
-        ctx.lineTo(930, gy);
-        ctx.stroke();
+      // Mechanical penthouse & roof cap
+      ctx.fillStyle = '#253A4A';
+      ctx.fillRect(towerX + 220, towerTop - 42, 390, 26);
+      ctx.fillStyle = '#6E8EA6';
+      ctx.fillRect(towerX + 220, towerTop - 42, 390, 4);
+      ctx.fillStyle = '#2A4050';
+      ctx.fillRect(towerX + 630, towerTop - 32, 140, 16);
+      ctx.fillStyle = '#1D2F3D';
+      ctx.fillRect(towerX, towerTop - 16, towerW, 16);
+      ctx.fillStyle = '#82A8C2';
+      ctx.fillRect(towerX, towerTop - 16, towerW, 3);
+
+      // 3D right bevel for office tower
+      ctx.save();
+      ctx.fillStyle = '#132D40';
+      ctx.beginPath();
+      ctx.moveTo(towerX + towerW, towerTop);
+      ctx.lineTo(towerX + towerW + 30, towerTop + 8);
+      ctx.lineTo(towerX + towerW + 30, towerTop + towerH + 38);
+      ctx.lineTo(towerX + towerW, towerTop + towerH + 30);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // Load and draw each detailed office interior (8F → 5F) + lit Christmas deco!
+      const officeIds = ['office8', 'office7', 'office6', 'office5'];
+      const finaleMap = {};
+      FINALE_TRIGGERS.forEach((t) => { finaleMap[t.portion] = t; });
+
+      for (let i = 0; i < officeIds.length; i++) {
+        const oid = officeIds[i];
+        const fy = towerTop + i * floorH;
+        const intImg = await loadSvgImage(window.GameArt.getOfficeInteriorSvg(oid), towerW, floorH);
+        if (intImg) ctx.drawImage(intImg, towerX, fy, towerW, floorH);
+
+        // Subtle glass curtain-wall sheen & vertical mullions
+        ctx.strokeStyle = 'rgba(150, 210, 245, 0.16)';
+        ctx.lineWidth = 2;
+        for (let mx = towerX + 74; mx < towerX + towerW; mx += 74) {
+          ctx.beginPath();
+          ctx.moveTo(mx, fy);
+          ctx.lineTo(mx, fy + floorH);
+          ctx.stroke();
+        }
+
+        // Static lit Christmas decoration for this office floor
+        const ft = finaleMap[oid];
+        if (ft) {
+          const decoImg = await loadSvgImage(window.GameArt.getSceneSvg(ft.type, ft.variant || 0, true), towerW, floorH);
+          if (decoImg) ctx.drawImage(decoImg, towerX, fy, towerW, floorH);
+        }
+
+        // Floor tag badge
+        drawRoundedRect(ctx, towerX + 10, fy + 10, 48, 28, 6);
+        ctx.fillStyle = 'rgba(5, 18, 28, 0.84)';
+        ctx.fill();
+        ctx.fillStyle = '#F2F2F2';
+        ctx.font = '800 18px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(oid.replace('office', '') + 'F', towerX + 34, fy + 30);
+
+        // Floor divider
+        ctx.fillStyle = '#0B1722';
+        ctx.fillRect(towerX, fy + floorH - 4, towerW, 4);
       }
 
-      // Stepped terracotta podium (wider)
-      ctx.fillStyle = '#D8A981';
-      ctx.fillRect(90, 1200, 900, 560);
+      // Outer office tower border
+      ctx.strokeStyle = '#4A6D84';
+      ctx.lineWidth = 5;
+      ctx.strokeRect(towerX, towerTop, towerW, towerH);
+
+      // Louver band
+      const louverY = towerTop + towerH;
+      const louverH = 40;
+      ctx.fillStyle = '#111920';
+      ctx.fillRect(towerX, louverY, towerW, louverH);
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      for (let lx = towerX; lx < towerX + towerW; lx += 16) {
+        ctx.fillRect(lx, louverY, 4, louverH);
+      }
+      ctx.fillStyle = '#F2F2F2';
+      ctx.font = '700 18px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('✦ うめきた温泉 蓮 · UMEKITA TERRACE ✦', towerX + towerW / 2, louverY + 26);
+
+      // Wider stepped podium setback (terrace + wood-slat pavilion + umbrellas)
+      const podX = 28;
+      const podW = 990;
+      const terY = louverY + louverH;
+      const terH = 46;
+      const terGrad = ctx.createLinearGradient(0, terY, 0, terY + terH);
+      terGrad.addColorStop(0, '#C79A75');
+      terGrad.addColorStop(1, '#A97A57');
+      ctx.fillStyle = terGrad;
+      ctx.fillRect(podX, terY, podW, terH);
+      // Left wood-slat pavilion
+      ctx.fillStyle = '#5F3822';
+      ctx.fillRect(podX, terY - 12, 168, terH + 12);
+      ctx.fillStyle = '#8A5636';
+      for (let wx = podX + 8; wx < podX + 168; wx += 14) {
+        ctx.fillRect(wx, terY - 12, 5, terH + 12);
+      }
+      // Patio umbrellas
+      [280, 400, 520, 640].forEach((ux) => {
+        ctx.fillStyle = '#F4F6F8';
+        ctx.beginPath();
+        ctx.arc(ux, terY + 22, 24, Math.PI, 0);
+        ctx.fill();
+        ctx.fillStyle = '#4E342E';
+        ctx.fillRect(ux - 2, terY + 22, 4, 16);
+      });
+      // Right wooden pergola
+      ctx.fillStyle = '#6E4731';
+      ctx.fillRect(podX + podW - 68, terY + 8, 68, terH - 8);
+
+      // GRAND GREEN OSAKA sign band
+      const signY = terY + terH;
+      const signH = 46;
+      const signGrad = ctx.createLinearGradient(0, signY, 0, signY + signH);
+      signGrad.addColorStop(0, '#C79670');
+      signGrad.addColorStop(1, '#A87652');
+      ctx.fillStyle = signGrad;
+      ctx.fillRect(podX, signY, podW, signH);
+      ctx.fillStyle = '#FFF7E8';
+      ctx.font = '800 26px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('GRAND GREEN OSAKA', podX + podW / 2, signY + 32);
+
+      // Crimson Red awnings + Deep Forest greenery strip
+      const awnY = signY + signH;
+      ctx.fillStyle = '#A97753';
+      ctx.fillRect(podX, awnY, podW, 20);
       ctx.fillStyle = '#73020C';
-      ctx.fillRect(90, 1200, 900, 36);
-      ctx.fillStyle = '#3B271B';
-      ctx.fillRect(110, 1270, 860, 460);
+      ctx.fillRect(podX + 34, awnY, podW / 2 - 52, 18);
+      ctx.fillRect(podX + podW / 2 + 18, awnY, podW / 2 - 52, 18);
+      ctx.fillStyle = '#A60311';
+      ctx.fillRect(podX + 34, awnY, podW / 2 - 52, 7);
+      ctx.fillRect(podX + podW / 2 + 18, awnY, podW / 2 - 52, 7);
+      const grnY = awnY + 20;
+      ctx.fillStyle = '#0D3607';
+      ctx.fillRect(podX, grnY, podW, 14);
+
+      // 4-Floor Mall Cutaway SVG (shops + zigzag central escalators!) + Lit Christmas Tree!
+      const mallY = grnY + 14;
+      const mallH = 540;
+      // 3D right bevel for podium
+      ctx.save();
+      ctx.fillStyle = '#6B462D';
+      ctx.beginPath();
+      ctx.moveTo(podX + podW, terY);
+      ctx.lineTo(podX + podW + 30, terY + 8);
+      ctx.lineTo(podX + podW + 30, mallY + mallH + 8);
+      ctx.lineTo(podX + podW, mallY + mallH);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      const mallImg = await loadSvgImage(window.GameArt.getMallInteriorSvg(), podW, mallH);
+      if (mallImg) ctx.drawImage(mallImg, podX, mallY, podW, mallH);
+
+      const treeImg = await loadSvgImage(window.GameArt.getSceneSvg('xmas_tree', 0, true), podW, mallH);
+      if (treeImg) ctx.drawImage(treeImg, podX, mallY, podW, mallH);
+
+      ctx.strokeStyle = '#73020C';
+      ctx.lineWidth = 5;
+      ctx.strokeRect(podX, mallY, podW, mallH);
 
       // Glowing Christmas string lights along roof & louver
       const bulbColors = ['#A60311', '#F2C49B', '#F2F2F2', '#73020C'];
-      [420, 1200].forEach((by) => {
-        const startX = by === 420 ? 165 : 105;
-        const endX = by === 420 ? 915 : 975;
-        for (let bx = startX, bi = 0; bx <= endX; bx += 44, bi++) {
-          ctx.fillStyle = bulbColors[bi % bulbColors.length];
+      [
+        { y: towerTop, x0: towerX + 18, x1: towerX + towerW - 18 },
+        { y: louverY + louverH, x0: towerX + 18, x1: towerX + towerW - 18 }
+      ].forEach((row) => {
+        for (let bx = row.x0, bi = 0; bx <= row.x1; bx += 48, bi++) {
+          const col = bulbColors[bi % bulbColors.length];
+          ctx.fillStyle = col;
+          ctx.shadowColor = col;
+          ctx.shadowBlur = 14;
           ctx.beginPath();
-          ctx.arc(bx, by, 10, 0, Math.PI * 2);
+          ctx.arc(bx, row.y, 9, 0, Math.PI * 2);
           ctx.fill();
         }
       });
+      ctx.shadowBlur = 0;
 
-      // Green park lawn bottom strip
-      ctx.fillStyle = '#3F6434';
-      ctx.fillRect(0, 1740, W, 180);
-      // Iconic curved white dome hint
-      ctx.fillStyle = '#F2F2F2';
-      ctx.beginPath();
-      ctx.ellipse(260, 1760, 220, 68, 0, Math.PI, 0);
-      ctx.fill();
+      // Iconic Umekita Park Foreground SVG (white shell dome, wooden bridge, lawn, trees!)
+      const parkY = mallY + mallH;
+      const parkH = H - parkY;
+      const parkImg = await loadSvgImage(window.GameArt.getParkForegroundSvg(), W, parkH);
+      if (parkImg) ctx.drawImage(parkImg, 0, parkY, W, parkH);
 
-      // 5) Centered frosted burgundy result card (matches game ending!)
-      const cardX = 115;
-      const cardY = 500;
-      const cardW = 850;
-      const cardH = 920;
-      drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 48);
-      ctx.fillStyle = 'rgba(115, 2, 12, 0.72)';
+      // 5) Narrow centered frosted burgundy result card (matches live ending pop-up!)
+      const cardW = 630;
+      const cardH = 820;
+      const cardX = (W - cardW) / 2;
+      const cardY = (H - cardH) / 2;
+      drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 44);
+      ctx.fillStyle = 'rgba(115, 2, 12, 0.58)';
       ctx.fill();
-      ctx.lineWidth = 6;
+      ctx.lineWidth = 5;
       ctx.strokeStyle = '#F2C49B';
       ctx.stroke();
 
       ctx.textAlign = 'center';
 
-      // Top badge
       ctx.fillStyle = '#F2C49B';
-      ctx.font = 'bold 34px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      ctx.fillText('🎄  MERRY CHRISTMAS GAME  🎄', W / 2, cardY + 96);
+      ctx.font = 'bold 30px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.fillText('✨ 🎄 ✨', W / 2, cardY + 78);
 
-      // Heading
       ctx.fillStyle = '#F2F2F2';
-      ctx.font = '900 72px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      ctx.fillText('Wishing you a', W / 2, cardY + 195);
-      ctx.fillText('Merry Christmas!', W / 2, cardY + 280);
+      ctx.font = '900 56px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.fillText('Wishing you a', W / 2, cardY + 158);
+      ctx.fillText('Merry Christmas!', W / 2, cardY + 224);
 
-      // Dashboard subtitle
       ctx.fillStyle = '#F2C49B';
-      ctx.font = 'bold 32px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      ctx.fillText('OSAKA POWER ISSUE DASHBOARD', W / 2, cardY + 356);
+      ctx.font = 'bold 26px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.fillText('OSAKA POWER ISSUE DASHBOARD', W / 2, cardY + 292);
 
       // Total score box
-      drawRoundedRect(ctx, cardX + 75, cardY + 398, cardW - 150, 230, 32);
-      ctx.fillStyle = 'rgba(6, 38, 1, 0.56)';
+      drawRoundedRect(ctx, cardX + 54, cardY + 332, cardW - 108, 206, 28);
+      ctx.fillStyle = 'rgba(6, 38, 1, 0.48)';
       ctx.fill();
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = 'rgba(242, 196, 155, 0.5)';
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = 'rgba(242, 196, 155, 0.45)';
       ctx.stroke();
 
       ctx.fillStyle = '#F2F2F2';
-      ctx.font = 'bold 28px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      ctx.fillText('TOTAL SCORE', W / 2, cardY + 462);
+      ctx.font = 'bold 24px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.fillText('TOTAL SCORE', W / 2, cardY + 388);
 
       ctx.fillStyle = '#F2C49B';
-      ctx.font = '900 132px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      ctx.fillText(String(state.score), W / 2, cardY + 592);
+      ctx.font = '900 112px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.fillText(String(state.score), W / 2, cardY + 506);
 
       // 3 stat pills
       const avg = state.fulfilled > 0 ? (state.score / state.fulfilled).toFixed(1) : '0.0';
@@ -455,29 +617,28 @@
         { num: String(state.missed), lbl: 'Missed' },
         { num: avg, lbl: 'Avg Marks' }
       ];
-      const pillW = 216;
-      const gap = 26;
+      const pillW = 160;
+      const gap = 20;
       const startPX = cardX + (cardW - (pillW * 3 + gap * 2)) / 2;
       stats.forEach((s, i) => {
         const px = startPX + i * (pillW + gap);
-        drawRoundedRect(ctx, px, cardY + 662, pillW, 138, 22);
-        ctx.fillStyle = 'rgba(6, 38, 1, 0.52)';
+        drawRoundedRect(ctx, px, cardY + 572, pillW, 128, 20);
+        ctx.fillStyle = 'rgba(6, 38, 1, 0.46)';
         ctx.fill();
         ctx.lineWidth = 2;
         ctx.strokeStyle = 'rgba(242, 196, 155, 0.35)';
         ctx.stroke();
         ctx.fillStyle = '#F2F2F2';
-        ctx.font = '900 54px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-        ctx.fillText(s.num, px + pillW / 2, cardY + 732);
+        ctx.font = '900 46px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        ctx.fillText(s.num, px + pillW / 2, cardY + 636);
         ctx.fillStyle = '#F2C49B';
-        ctx.font = 'bold 26px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-        ctx.fillText(s.lbl, px + pillW / 2, cardY + 774);
+        ctx.font = 'bold 22px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        ctx.fillText(s.lbl, px + pillW / 2, cardY + 676);
       });
 
-      // Footer
-      ctx.fillStyle = 'rgba(242, 242, 242, 0.85)';
-      ctx.font = 'bold 28px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      ctx.fillText('Christmas Osaka Power Issue · Grand Green Osaka', W / 2, cardY + 868);
+      ctx.fillStyle = 'rgba(242, 242, 242, 0.88)';
+      ctx.font = 'bold 23px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.fillText('Christmas Osaka Power Issue', W / 2, cardY + 762);
 
       canvas.toBlob((blob) => resolve(blob), 'image/png');
     });
